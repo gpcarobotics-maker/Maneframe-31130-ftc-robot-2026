@@ -9,6 +9,10 @@ import com.qualcomm.robotcore.util.ElapsedTime;
 /**
  * AUTO: get off the wall, strafe left, then back up partway into the human player zone.
  *
+ * BACKUP OPTION: the main auto is now "Pedro Auto" (PedroAuto.java), which uses Pedro Pathing
+ * and the Pinpoint odometry. This timed version needs no sensors, so keep it for when the
+ * Pinpoint isn't working or Pedro isn't tuned yet. Shown on the Driver Hub as "Auto (Timed backup)".
+ *
  * File must be named Auto.java and live in:
  *   TeamCode/src/main/java/org/firstinspires/ftc/teamcode/
  *
@@ -22,7 +26,7 @@ import com.qualcomm.robotcore.util.ElapsedTime;
  * Uses the same drive motor names and directions as "Mecanum Drive (PS5)".
  * After it finishes, the Driver Station automatically loads "Mecanum Drive (PS5)".
  */
-@Autonomous(name = "Auto", group = "Auto", preselectTeleOp = "Mecanum Drive (PS5)")
+@Autonomous(name = "Auto (Timed backup)", group = "Auto", preselectTeleOp = "Mecanum Drive (PS5)")
 public class Auto extends LinearOpMode {
 
     // ---------- TUNE THESE ON THE PRACTICE FIELD ----------
