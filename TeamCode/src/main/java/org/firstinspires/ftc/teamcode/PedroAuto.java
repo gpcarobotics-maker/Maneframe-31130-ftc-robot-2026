@@ -2,6 +2,9 @@ package org.firstinspires.ftc.teamcode;
 
 import static com.pedropathing.api.Paths.line;
 
+import com.bylazar.configurables.annotations.Configurable;
+import com.bylazar.telemetry.PanelsTelemetry;
+import com.bylazar.telemetry.TelemetryManager;
 import com.pedropathing.follower.Follower;
 import com.pedropathing.math.Pose;
 import com.pedropathing.paths.Path;
@@ -10,6 +13,7 @@ import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.util.ElapsedTime;
 
 import org.firstinspires.ftc.teamcode.pedro.Constants;
+import org.firstinspires.ftc.teamcode.pedro.PanelsDraw;
 
 /**
  * PEDRO AUTO: the same route as the timed auto, but driven by Pedro Pathing with the Pinpoint
@@ -22,31 +26,39 @@ import org.firstinspires.ftc.teamcode.pedro.Constants;
  * Start: the robot's back against the alliance wall, facing the field (same as the timed auto).
  * Positions are in inches from where the robot starts: +x is forward, +y is left.
  *
+ * PANELS: open http://192.168.43.1:8001 on a laptop on the robot's Wi-Fi. The Telemetry tab shows
+ * the same lines as the Driver Hub, the Field tab draws the robot, and the distances below can be
+ * changed live in the Configurables tab (they apply the next time you press INIT).
+ *
  * The timed auto is still there as "Auto (Timed backup)". Use it if the Pinpoint isn't working
  * or Pedro isn't tuned yet. This OpMode will not move until Constants.TUNED is true.
  *
  * After it finishes, the Driver Station automatically loads "Mecanum Drive (PS5)".
  */
+@Configurable
 @Autonomous(name = "Pedro Auto", group = "Auto", preselectTeleOp = "Mecanum Drive (PS5)")
 public class PedroAuto extends LinearOpMode {
 
-    // ---------- TUNE THESE ON THE PRACTICE FIELD (inches) ----------
-    private static final double START_DELAY_SEC = 0.0; // wait before moving (to stay out of a partner's way)
-    private static final double OFF_WALL_IN     = 10;  // step 1: forward off the wall
-    private static final double STRAFE_LEFT_IN  = 18;  // step 2: strafe left
-    private static final double BACK_UP_IN      = 4;   // step 3: back up partway (must stay off the wall)
-    private static final double STEP_TIMEOUT_SEC = 3.0; // give up on a step if it takes longer than this
+    // ---------- TUNE THESE ON THE PRACTICE FIELD (inches), or live in Panels ----------
+    public static double START_DELAY_SEC  = 0.0; // wait before moving (to stay out of a partner's way)
+    public static double OFF_WALL_IN      = 10;  // step 1: forward off the wall
+    public static double STRAFE_LEFT_IN   = 18;  // step 2: strafe left
+    public static double BACK_UP_IN       = 4;   // step 3: back up partway (must stay off the wall)
+    public static double STEP_TIMEOUT_SEC = 3.0; // give up on a step if it takes longer than this
 
     private Follower follower;
+    private TelemetryManager panels;
 
     @Override
     public void runOpMode() {
+        panels = PanelsTelemetry.INSTANCE.getTelemetry();
+
         if (!Constants.TUNED) {
-            telemetry.addLine("Pedro is NOT tuned yet, so this auto will not move.");
-            telemetry.addLine("Run the Pedro tuners (see pedro/Tuning.java), paste the results");
-            telemetry.addLine("into pedro/Constants.java and set TUNED = true.");
-            telemetry.addLine("For matches, use \"Auto (Timed backup)\".");
-            telemetry.update();
+            panels.addLine("Pedro is NOT tuned yet, so this auto will not move.");
+            panels.addLine("Run the Pedro tuners (see pedro/Tuning.java), paste the results");
+            panels.addLine("into pedro/Constants.java and set TUNED = true.");
+            panels.addLine("For matches, use \"Auto (Timed backup)\".");
+            panels.update(telemetry);
             waitForStart();
             while (opModeIsActive()) {
                 idle();
@@ -68,8 +80,9 @@ public class PedroAuto extends LinearOpMode {
 
         follower.setPose(start);
 
-        telemetry.addLine("Pedro Auto ready: off wall -> strafe left -> back up partway. Press PLAY.");
-        telemetry.update();
+        panels.addLine("Pedro Auto ready: off wall -> strafe left -> back up partway. Press PLAY.");
+        panels.addData("Distances (in)", String.format("%.1f / %.1f / %.1f", OFF_WALL_IN, STRAFE_LEFT_IN, BACK_UP_IN));
+        panels.update(telemetry);
 
         waitForStart();
         follower.setPose(start);
@@ -81,13 +94,11 @@ public class PedroAuto extends LinearOpMode {
         runPath("3: Backing up partway", toParked);
 
         follower.stop();
-        telemetry.addLine("Done. Parked off the wall.");
-        telemetry.addData("Pose", follower.pose());
-        telemetry.update();
 
-        // Stay stopped until the auto period ends.
+        // Stay stopped until the auto period ends, still showing where the robot is.
         while (opModeIsActive()) {
-            idle();
+            follower.update();
+            show("Done. Parked off the wall.", null);
         }
     }
 
@@ -97,10 +108,7 @@ public class PedroAuto extends LinearOpMode {
         ElapsedTime timer = new ElapsedTime();
         while (opModeIsActive() && follower.isBusy() && timer.seconds() < STEP_TIMEOUT_SEC) {
             follower.update();
-            telemetry.addLine(label);
-            telemetry.addData("Pose", follower.pose());
-            telemetry.addData("Time", "%.1f s", timer.seconds());
-            telemetry.update();
+            show(label, timer);
         }
     }
 
@@ -109,8 +117,23 @@ public class PedroAuto extends LinearOpMode {
         ElapsedTime timer = new ElapsedTime();
         while (opModeIsActive() && timer.seconds() < seconds) {
             follower.update();
-            telemetry.addLine(label);
-            telemetry.update();
+            show(label, timer);
         }
+    }
+
+    /** Same lines on the Driver Hub and in Panels, plus the robot on the Panels field. */
+    private void show(String label, ElapsedTime timer) {
+        Pose pose = follower.pose();
+        panels.addLine(label);
+        panels.addData("x (in)", String.format("%.1f", pose.x()));
+        panels.addData("y (in)", String.format("%.1f", pose.y()));
+        panels.addData("heading (deg)", String.format("%.1f", Math.toDegrees(pose.heading())));
+        if (timer != null) {
+            panels.addData("Time", String.format("%.1f s", timer.seconds()));
+        }
+        panels.update(telemetry);
+
+        PanelsDraw.robot(pose, "#3F51B5");
+        PanelsDraw.update();
     }
 }

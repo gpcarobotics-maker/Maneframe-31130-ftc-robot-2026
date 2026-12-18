@@ -1,5 +1,6 @@
 package org.firstinspires.ftc.teamcode;
 
+import com.bylazar.configurables.annotations.Configurable;
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.hardware.DcMotor;
@@ -26,27 +27,28 @@ import com.qualcomm.robotcore.util.ElapsedTime;
  * Uses the same drive motor names and directions as "Mecanum Drive (PS5)".
  * After it finishes, the Driver Station automatically loads "Mecanum Drive (PS5)".
  */
+@Configurable // the timings below can be changed live in Panels (http://192.168.43.1:8001)
 @Autonomous(name = "Auto (Timed backup)", group = "Auto", preselectTeleOp = "Mecanum Drive (PS5)")
 public class Auto extends LinearOpMode {
 
-    // ---------- TUNE THESE ON THE PRACTICE FIELD ----------
-    private static final double START_DELAY_SEC = 0.0;  // wait before moving (to stay out of a partner's way)
+    // ---------- TUNE THESE ON THE PRACTICE FIELD (or live in Panels) ----------
+    public static double START_DELAY_SEC = 0.0;  // wait before moving (to stay out of a partner's way)
 
     // Step 1: forward, off the wall
-    private static final double OFF_WALL_POWER  = 0.4;
-    private static final double OFF_WALL_SEC    = 0.7;  // was 0.4, +0.3 after testing
+    public static double OFF_WALL_POWER  = 0.4;
+    public static double OFF_WALL_SEC    = 0.7;  // was 0.4, +0.3 after testing
 
     // Step 2: strafe left
-    private static final double STRAFE_POWER    = 0.5;  // strafing is slower than driving, so a bit more power
-    private static final double STRAFE_LEFT_SEC = 0.8;  // was 0.5, needed more left after testing
+    public static double STRAFE_POWER    = 0.5;  // strafing is slower than driving, so a bit more power
+    public static double STRAFE_LEFT_SEC = 0.8;  // was 0.5, needed more left after testing
 
     // Step 3: back up partway into the human player zone
-    private static final double ZONE_POWER      = 0.4;
-    private static final double ZONE_SEC        = 0.35; // was 0.8, which ended back ON the wall (no point); only back up about halfway
+    public static double ZONE_POWER      = 0.4;
+    public static double ZONE_SEC        = 0.35; // was 0.8, which ended back ON the wall (no point); only back up about halfway
     // -1 = BACK toward the wall (zone is against the wall). Change to 1 if the zone is in FRONT of you.
-    private static final int    ZONE_DIRECTION  = -1;
+    public static int    ZONE_DIRECTION  = -1;
 
-    private static final double PAUSE_SEC       = 0.2;  // short stop between moves so they don't blend together
+    public static double PAUSE_SEC       = 0.2;  // short stop between moves so they don't blend together
 
     private DcMotorEx frontLeft, backLeft, frontRight, backRight;
 
