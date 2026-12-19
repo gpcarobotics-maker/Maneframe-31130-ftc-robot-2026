@@ -6,15 +6,14 @@ import com.qualcomm.robotcore.hardware.CRServo;
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.DcMotorSimple;
-import com.qualcomm.robotcore.hardware.TouchSensor;
-import com.qualcomm.robotcore.util.ElapsedTime;
-
 
 /**
- * BIOBUZZ TELEOP for the new turret robot (see setup/WIRING.txt for where everything plugs in).
+ * BIOBUZZ TELEOP (see setup/WIRING.txt for where everything plugs in).
  *
  * Ball path: intake band drum -> fixed lift -> turret lift -> flywheel (two 90 mm grip wheels, fixed hood).
  * No color sensors for now: the operator picks the ball type (flywheel speed) and stages the ball by hand.
+ * No turret turning for now: the turret motor and its home switch are off the robot, so the launcher
+ * always points straight ahead. Aim by turning the robot.
  *
  * CONTROLLER 1 (driver)
  *   Left stick ........ drive and strafe          Right stick X .. turn
@@ -28,13 +27,9 @@ import com.qualcomm.robotcore.util.ElapsedTime;
  *   R1 (hold) ......... spin the flywheel up without shooting
  *   R2 (hold) ......... SHOOT: spins up, then feeds once the flywheel is at speed
  *   Square / Circle ... flywheel speed for POLLEN / NECTAR (starts on POLLEN)
- *   Right stick X ..... turn the turret (stops at +/-165 degrees)
- *   Triangle .......... turret back to the front (0 degrees)
- *   Options ........... home the turret on its touch sensor
  *   D-pad up / down ... flywheel speed +/- 50 rpm for both balls
  *   Controller 2 rumbles when the flywheel is at speed.
  *
- * START: put the turret facing straight forward (0 degrees) before INIT, or press Options to home it.
  * Change the numbers in the TUNE section and rebuild to adjust.
  */
 @TeleOp(name = "BioBuzz TeleOp", group = "Drive")
@@ -67,35 +62,18 @@ public class BioBuzzTeleOp extends LinearOpMode {
     public static double RPM_BOOST_BELOW = 150;  // full power until this close, then the hub's PIDF
     public static boolean FLYWHEEL_REVERSED = false;
 
-    // Turret (HD Hex + 3:1 + 4:1 UltraPlanetary, 20T pinion on the 200T turntable gear)
-    public static double TURRET_MAX_POWER = 0.6;
-    public static double TURRET_SOFT_LIMIT_DEG = 165;
-    public static double TURRET_SLOW_ZONE_DEG = 20;   // slows down this close to a limit
-    public static double TURRET_HOLD_KP = 0.02;       // power per degree when moving to a target
-    public static double TURRET_HOME_DEG = -170;      // turret angle when the touch sensor is pressed
-    public static double TURRET_HOME_POWER = 0.25;
-    public static boolean TURRET_REVERSED = false;    // + power must turn the turret counter-clockwise (seen from above)
-
     // ================= FIXED NUMBERS (from the parts) =================
     private static final double HD_HEX_TICKS_PER_REV = 28;           // encoder on the motor, before the gearbox
     private static final double ULTRA_3 = 84.0 / 29.0;                // "3:1" cartridge, really 2.89:1
-    private static final double ULTRA_4 = 76.0 / 21.0;                // "4:1" cartridge, really 3.62:1
     private static final double FLYWHEEL_TICKS_PER_REV = HD_HEX_TICKS_PER_REV * ULTRA_3;
-    private static final double TURRET_TICKS_PER_DEG = HD_HEX_TICKS_PER_REV * ULTRA_3 * ULTRA_4 * (200.0 / 20.0) / 360.0;
     private static final double FLYWHEEL_FREE_TICKS_PER_SEC = 6000.0 / 60.0 * HD_HEX_TICKS_PER_REV;
 
     // ================= HARDWARE =================
     private DcMotorEx frontLeft, backLeft, frontRight, backRight;
-    private DcMotorEx flywheel, turret, turretLift, fixedLift;
+    private DcMotorEx flywheel, turretLift, fixedLift;
     private CRServo intakeLeft, intakeRight;
-    private TouchSensor turretHome;
 
     // State
-    private double turretOffsetDeg = 0;        // angle the encoder's 0 stands for
-    private boolean turretHomed = false;
-    private boolean homing = false;
-    private final ElapsedTime homingTimer = new ElapsedTime();
-    private boolean turretToFront = false;
     private double rpmTrim = 0;
     private boolean wasAtSpeed = false;
     private boolean nectarMode = false;        // flywheel speed: false = POLLEN, true = NECTAR
@@ -104,15 +82,13 @@ public class BioBuzzTeleOp extends LinearOpMode {
     public void runOpMode() {
         initHardware();
 
-        telemetry.addLine("BioBuzz TeleOp ready.");
-        telemetry.addLine("Turret must face straight forward now (or press Options on controller 2 after PLAY to home it).");
+        telemetry.addLine("BioBuzz TeleOp ready. Press PLAY.");
         telemetry.update();
 
         waitForStart();
 
         while (opModeIsActive()) {
             drive();
-            turret();
             ballPath();
             show();
         }
@@ -142,12 +118,6 @@ public class BioBuzzTeleOp extends LinearOpMode {
         double f = 32767.0 / FLYWHEEL_FREE_TICKS_PER_SEC;
         flywheel.setVelocityPIDFCoefficients(0.5 * f, 0.05 * f, 0, f);
 
-        turret = hardwareMap.get(DcMotorEx.class, "turret");
-        turret.setDirection(TURRET_REVERSED ? DcMotorSimple.Direction.REVERSE : DcMotorSimple.Direction.FORWARD);
-        turret.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
-        turret.setMode(DcMotor.RunMode.STOP_AND_RESET_ENCODER);  // facing forward at INIT = 0 degrees
-        turret.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
-
         turretLift = hardwareMap.get(DcMotorEx.class, "turretLift");
         turretLift.setDirection(TURRET_LIFT_REVERSED ? DcMotorSimple.Direction.REVERSE : DcMotorSimple.Direction.FORWARD);
         turretLift.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);  // holds the waiting ball
@@ -162,8 +132,6 @@ public class BioBuzzTeleOp extends LinearOpMode {
         intakeRight = hardwareMap.get(CRServo.class, "intakeRight");
         intakeLeft.setDirection(INTAKE_LEFT_REVERSED ? DcMotorSimple.Direction.REVERSE : DcMotorSimple.Direction.FORWARD);
         intakeRight.setDirection(INTAKE_RIGHT_REVERSED ? DcMotorSimple.Direction.REVERSE : DcMotorSimple.Direction.FORWARD);
-
-        turretHome = hardwareMap.get(TouchSensor.class, "turretHome");
     }
 
     // ---------------------------------------------------------------- drive (controller 1)
@@ -178,54 +146,6 @@ public class BioBuzzTeleOp extends LinearOpMode {
         backLeft.setPower(scale * (y - x + rx) / d);
         frontRight.setPower(scale * (y - x - rx) / d);
         backRight.setPower(scale * (y + x - rx) / d);
-    }
-
-    // ---------------------------------------------------------------- turret (controller 2)
-    private double turretDeg() {
-        return turret.getCurrentPosition() / TURRET_TICKS_PER_DEG + turretOffsetDeg;
-    }
-
-    private void turret() {
-        if (gamepad2.optionsWasPressed()) { homing = true; homingTimer.reset(); turretToFront = false; }
-        if (gamepad2.triangleWasPressed()) turretToFront = true;
-
-        // Homing: turn slowly toward the negative stop until the touch sensor is pressed.
-        if (homing) {
-            if (turretHome.isPressed()) {
-                turret.setPower(0);
-                turret.setMode(DcMotor.RunMode.STOP_AND_RESET_ENCODER);
-                turret.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
-                turretOffsetDeg = TURRET_HOME_DEG;
-                turretHomed = true;
-                homing = false;
-                turretToFront = true;   // then go back to the front
-            } else if (homingTimer.seconds() > 8 || Math.abs(gamepad2.right_stick_x) > 0.2) {
-                homing = false;          // gave up, or the operator took over
-                turret.setPower(0);
-            } else {
-                turret.setPower(-TURRET_HOME_POWER);
-            }
-            return;
-        }
-
-        double angle = turretDeg();
-        double stick = gamepad2.right_stick_x;
-        double power;
-        if (Math.abs(stick) > 0.05) {
-            turretToFront = false;
-            power = -stick * TURRET_MAX_POWER;   // stick right = turret turns clockwise (to the right)
-        } else if (turretToFront) {
-            double error = 0 - angle;
-            power = clamp(error * TURRET_HOLD_KP, -TURRET_MAX_POWER, TURRET_MAX_POWER);
-            if (Math.abs(error) < 2) { power = 0; turretToFront = false; }
-        } else {
-            power = 0;
-        }
-
-        // Soft limits: slow down near +/-165 degrees and never push past them.
-        double room = power > 0 ? TURRET_SOFT_LIMIT_DEG - angle : angle + TURRET_SOFT_LIMIT_DEG;
-        if (power != 0 && room < TURRET_SLOW_ZONE_DEG) power *= Math.max(0, room / TURRET_SLOW_ZONE_DEG);
-        turret.setPower(power);
     }
 
     // ---------------------------------------------------------------- intake, lifts, flywheel (controller 2)
@@ -286,22 +206,16 @@ public class BioBuzzTeleOp extends LinearOpMode {
 
     // ---------------------------------------------------------------- screen (Driver Hub)
     private void show() {
-        telemetry.addData("Turret", String.format("%.0f deg%s", turretDeg(),
-                homing ? "  (homing...)" : turretHomed ? "  (homed)" : "  (zero = facing forward at INIT)"));
         telemetry.addData("Ball type", nectarMode ? "NECTAR (Square = POLLEN)" : "POLLEN (Circle = NECTAR)");
         telemetry.addData("Flywheel", String.format("%.0f / %.0f rpm (trim %+.0f)", flywheelRpm(), targetRpm(), rpmTrim));
         telemetry.update();
     }
 
     private void stopAll() {
-        for (DcMotorEx m : new DcMotorEx[]{frontLeft, backLeft, frontRight, backRight, flywheel, turret, turretLift, fixedLift}) {
+        for (DcMotorEx m : new DcMotorEx[]{frontLeft, backLeft, frontRight, backRight, flywheel, turretLift, fixedLift}) {
             m.setPower(0);
         }
         intakeLeft.setPower(0);
         intakeRight.setPower(0);
-    }
-
-    private static double clamp(double v, double lo, double hi) {
-        return Math.max(lo, Math.min(hi, v));
     }
 }

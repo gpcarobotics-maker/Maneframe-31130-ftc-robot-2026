@@ -23,8 +23,8 @@ import com.qualcomm.robotcore.util.ElapsedTime;
  * It is TIMED (no encoders), so distances depend on battery charge.
  * Test on the practice field and adjust the numbers below.
  *
- * Uses the same drive motor names and directions as "Mecanum Drive (PS5)".
- * After it finishes, the Driver Station automatically loads "Mecanum Drive (PS5)".
+ * Uses the same drive motor names and directions as "BioBuzz TeleOp".
+ * After it finishes, the Driver Station automatically loads "BioBuzz TeleOp".
  */
 
 @Autonomous(name = "Auto (Timed backup)", group = "Auto", preselectTeleOp = "BioBuzz TeleOp")
