@@ -24,7 +24,7 @@ public class MotorRampTest extends LinearOpMode {
     public static double HOLD_SEC = 1.0;        // stay at 100%
     public static double RAMP_DOWN_SEC = 3.0;   // 100% -> 0
     public static double MAX_POWER = 1.0;       // 1.0 = 100%
-    public static boolean REVERSE = false;      // spin the other way
+    public static boolean REVERSE = true;       // true = the right way for our motor (false spun it backwards)
 
     @Override
     public void runOpMode() {
