@@ -6,18 +6,15 @@ import com.qualcomm.robotcore.hardware.CRServo;
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.DcMotorSimple;
-import com.qualcomm.robotcore.hardware.DistanceSensor;
 import com.qualcomm.robotcore.hardware.TouchSensor;
 import com.qualcomm.robotcore.util.ElapsedTime;
 
-import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
 
 /**
  * BIOBUZZ TELEOP for the new turret robot (see setup/WIRING.txt for where everything plugs in).
  *
  * Ball path: intake band drum -> fixed lift -> turret lift -> flywheel (two 90 mm grip wheels, fixed hood).
- * The hand-off color sensor at the top of the turret lift sees the waiting ball: a NECTAR sits about
- * 3 mm away, a POLLEN about 14 mm, so the flywheel speed is picked for that ball.
+ * No color sensors for now: the operator picks the ball type (flywheel speed) and stages the ball by hand.
  *
  * CONTROLLER 1 (driver)
  *   Left stick ........ drive and strafe          Right stick X .. turn
@@ -25,10 +22,12 @@ import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
  *   (Robot-centric only: the Pinpoint and field-centric are removed for now.)
  *
  * CONTROLLER 2 (operator)
- *   L2 (hold) ......... intake: band drum + fixed lift, and the turret lift until a ball is waiting
+ *   L2 (hold) ......... intake: band drum + fixed lift
+ *   Cross (hold) ...... stage: turret lift slowly brings a ball up toward the flywheel
  *   L1 (hold) ......... unjam: everything runs backward
  *   R1 (hold) ......... spin the flywheel up without shooting
- *   R2 (hold) ......... SHOOT: spins up, then feeds the waiting ball once the flywheel is at speed
+ *   R2 (hold) ......... SHOOT: spins up, then feeds once the flywheel is at speed
+ *   Square / Circle ... flywheel speed for POLLEN / NECTAR (starts on POLLEN)
  *   Right stick X ..... turn the turret (stops at +/-165 degrees)
  *   Triangle .......... turret back to the front (0 degrees)
  *   Options ........... home the turret on its touch sensor
@@ -61,10 +60,6 @@ public class BioBuzzTeleOp extends LinearOpMode {
     public static boolean FIXED_LIFT_REVERSED = false;
     public static boolean TURRET_LIFT_REVERSED = false;
 
-    // Hand-off sensor (mm from the sensor)
-    public static double BALL_WAITING_MM = 20;   // closer than this = a ball is waiting
-    public static double NECTAR_MM = 8;          // closer than this = NECTAR (big ball), else POLLEN
-
     // Flywheel (rpm at the grip wheels; HD Hex + 3:1 UltraPlanetary, belted 1:1, about 2070 rpm free)
     public static double POLLEN_RPM = 1750;
     public static double NECTAR_RPM = 1850;
@@ -93,7 +88,6 @@ public class BioBuzzTeleOp extends LinearOpMode {
     private DcMotorEx frontLeft, backLeft, frontRight, backRight;
     private DcMotorEx flywheel, turret, turretLift, fixedLift;
     private CRServo intakeLeft, intakeRight;
-    private DistanceSensor handoff;
     private TouchSensor turretHome;
 
     // State
@@ -104,6 +98,7 @@ public class BioBuzzTeleOp extends LinearOpMode {
     private boolean turretToFront = false;
     private double rpmTrim = 0;
     private boolean wasAtSpeed = false;
+    private boolean nectarMode = false;        // flywheel speed: false = POLLEN, true = NECTAR
 
     @Override
     public void runOpMode() {
@@ -168,7 +163,6 @@ public class BioBuzzTeleOp extends LinearOpMode {
         intakeLeft.setDirection(INTAKE_LEFT_REVERSED ? DcMotorSimple.Direction.REVERSE : DcMotorSimple.Direction.FORWARD);
         intakeRight.setDirection(INTAKE_RIGHT_REVERSED ? DcMotorSimple.Direction.REVERSE : DcMotorSimple.Direction.FORWARD);
 
-        handoff = hardwareMap.get(DistanceSensor.class, "handoffColor");
         turretHome = hardwareMap.get(TouchSensor.class, "turretHome");
     }
 
@@ -235,18 +229,8 @@ public class BioBuzzTeleOp extends LinearOpMode {
     }
 
     // ---------------------------------------------------------------- intake, lifts, flywheel (controller 2)
-    private boolean ballWaiting() {
-        return handoffMm() < BALL_WAITING_MM;
-    }
-
-    private double handoffMm() {
-        double mm = handoff.getDistance(DistanceUnit.MM);
-        return Double.isNaN(mm) ? 999 : mm;
-    }
-
     private double targetRpm() {
-        boolean nectar = ballWaiting() && handoffMm() < NECTAR_MM;
-        return (nectar ? NECTAR_RPM : POLLEN_RPM) + rpmTrim;
+        return (nectarMode ? NECTAR_RPM : POLLEN_RPM) + rpmTrim;
     }
 
     private double flywheelRpm() {
@@ -256,6 +240,9 @@ public class BioBuzzTeleOp extends LinearOpMode {
     private void ballPath() {
         if (gamepad2.dpadUpWasPressed()) rpmTrim += 50;
         if (gamepad2.dpadDownWasPressed()) rpmTrim -= 50;
+        if (gamepad2.squareWasPressed()) nectarMode = false;
+        if (gamepad2.circleWasPressed()) nectarMode = true;
+        boolean stage = gamepad2.cross;
 
         boolean shoot = gamepad2.right_trigger > 0.5;
         boolean spin = shoot || gamepad2.right_bumper;
@@ -287,8 +274,8 @@ public class BioBuzzTeleOp extends LinearOpMode {
             if (shoot) {
                 fixed = FIXED_LIFT_POWER;                         // keep the next ball coming
                 lift = atSpeed ? TURRET_LIFT_FEED_POWER : 0;      // fire only at speed
-            } else if (intake && !ballWaiting()) {
-                lift = TURRET_LIFT_STAGE_POWER;                   // bring a ball up to the waiting spot
+            } else if (stage) {
+                lift = TURRET_LIFT_STAGE_POWER;                   // operator brings a ball up by hand
             }
         }
         intakeLeft.setPower(drum);
@@ -301,9 +288,7 @@ public class BioBuzzTeleOp extends LinearOpMode {
     private void show() {
         telemetry.addData("Turret", String.format("%.0f deg%s", turretDeg(),
                 homing ? "  (homing...)" : turretHomed ? "  (homed)" : "  (zero = facing forward at INIT)"));
-        telemetry.addData("Ball waiting", ballWaiting()
-                ? (handoffMm() < NECTAR_MM ? "NECTAR" : "POLLEN") + String.format(" (%.0f mm)", handoffMm())
-                : "no");
+        telemetry.addData("Ball type", nectarMode ? "NECTAR (Square = POLLEN)" : "POLLEN (Circle = NECTAR)");
         telemetry.addData("Flywheel", String.format("%.0f / %.0f rpm (trim %+.0f)", flywheelRpm(), targetRpm(), rpmTrim));
         telemetry.update();
     }

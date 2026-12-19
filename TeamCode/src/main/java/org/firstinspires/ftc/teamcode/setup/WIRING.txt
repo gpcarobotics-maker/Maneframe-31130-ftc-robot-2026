@@ -14,8 +14,8 @@ CONTROL HUB  (address 173)
              -> each motor's encoder cable goes in the ENCODER port with the SAME number
 
   I2C 0      (empty)        goBILDA Pinpoint and odometry pods are OFF for the comp
-  I2C 1      intakeColor    REV Color Sensor V3 at the intake
-  I2C 2      handoffColor   REV Color Sensor V3 at the top of the turret lift (holder P33)
+  I2C 1      (empty)        color sensors are OFF for the comp
+  I2C 2      (empty)        (operator picks POLLEN/NECTAR with Square/Circle, stages with Cross)
   I2C 3      (empty)
 
   Digital 0-1  turretHome   REV Touch Sensor in the turret stop post (homing)
@@ -103,8 +103,6 @@ PUTTING THE CONFIGURATION ON ANOTHER CONTROL HUB
             <RevRoboticsUltraplanetaryHDHexMotor name="frontRight" port="2" />
             <RevRoboticsUltraplanetaryHDHexMotor name="backRight" port="3" />
             <RevTouchSensor name="turretHome" port="1" />
-            <RevColorSensorV3 name="intakeColor" port="0" bus="1" />
-            <RevColorSensorV3 name="handoffColor" port="0" bus="2" />
         </LynxModule>
     </LynxUsbDevice>
     <EthernetDevice name="limelight" serialNumber="EthernetOverUsb:eth0:172.29.0.27" port="-1" ipAddress="172.29.0.1" />
