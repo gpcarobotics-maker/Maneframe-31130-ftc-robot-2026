@@ -52,7 +52,7 @@ public class BioBuzzTeleOp extends LinearOpMode {
     public static double FIXED_LIFT_POWER = 1.0;
     public static double TURRET_LIFT_STAGE_POWER = 0.5;   // bringing a ball up to the waiting spot
     public static double TURRET_LIFT_FEED_POWER = 1.0;    // pushing the waiting ball into the flywheel
-    public static boolean FIXED_LIFT_REVERSED = false;
+    public static boolean FIXED_LIFT_REVERSED = true;     // true: was spinning backwards on the robot
     public static boolean TURRET_LIFT_REVERSED = false;
 
     // Flywheel (rpm at the grip wheels; HD Hex + 3:1 UltraPlanetary, belted 1:1, about 2070 rpm free)
