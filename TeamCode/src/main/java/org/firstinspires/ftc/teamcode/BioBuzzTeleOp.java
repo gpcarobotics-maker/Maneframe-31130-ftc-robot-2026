@@ -1,10 +1,5 @@
 package org.firstinspires.ftc.teamcode;
 
-import com.bylazar.configurables.annotations.Configurable;
-import com.bylazar.telemetry.PanelsTelemetry;
-import com.bylazar.telemetry.TelemetryManager;
-import com.pedropathing.localization.Localizer;
-import com.pedropathing.math.Pose;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import com.qualcomm.robotcore.hardware.CRServo;
@@ -16,7 +11,6 @@ import com.qualcomm.robotcore.hardware.TouchSensor;
 import com.qualcomm.robotcore.util.ElapsedTime;
 
 import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
-import org.firstinspires.ftc.teamcode.pedro.Constants;
 
 /**
  * BIOBUZZ TELEOP for the new turret robot (see setup/WIRING.txt for where everything plugs in).
@@ -28,8 +22,7 @@ import org.firstinspires.ftc.teamcode.pedro.Constants;
  * CONTROLLER 1 (driver)
  *   Left stick ........ drive and strafe          Right stick X .. turn
  *   R1 (hold) ......... slow mode (40%)
- *   Share ............. field-centric on/off (needs the Pinpoint)
- *   Options ........... reset field-centric heading (point the robot away from you first)
+ *   (Robot-centric only: the Pinpoint and field-centric are removed for now.)
  *
  * CONTROLLER 2 (operator)
  *   L2 (hold) ......... intake: band drum + fixed lift, and the turret lift until a ball is waiting
@@ -43,15 +36,18 @@ import org.firstinspires.ftc.teamcode.pedro.Constants;
  *   Controller 2 rumbles when the flywheel is at speed.
  *
  * START: put the turret facing straight forward (0 degrees) before INIT, or press Options to home it.
- * Every number in the TUNE section can be changed live in Panels (http://192.168.43.1:8001).
+ * Change the numbers in the TUNE section and rebuild to adjust.
  */
-@Configurable
 @TeleOp(name = "BioBuzz TeleOp", group = "Drive")
 public class BioBuzzTeleOp extends LinearOpMode {
 
-    // ================= TUNE (also live in Panels) =================
+    // ================= TUNE =================
     // Drive
     public static double SLOW_MODE = 0.4;
+    public static DcMotorSimple.Direction FRONT_LEFT_DIR = DcMotorSimple.Direction.FORWARD;
+    public static DcMotorSimple.Direction FRONT_RIGHT_DIR = DcMotorSimple.Direction.FORWARD;
+    public static DcMotorSimple.Direction BACK_LEFT_DIR = DcMotorSimple.Direction.REVERSE;
+    public static DcMotorSimple.Direction BACK_RIGHT_DIR = DcMotorSimple.Direction.REVERSE;
 
     // Intake band drum (two continuous servos, mirrored)
     public static double INTAKE_POWER = 1.0;
@@ -99,12 +95,8 @@ public class BioBuzzTeleOp extends LinearOpMode {
     private CRServo intakeLeft, intakeRight;
     private DistanceSensor handoff;
     private TouchSensor turretHome;
-    private Localizer pinpoint;   // null if the Pinpoint isn't working
-
-    private TelemetryManager panels;
 
     // State
-    private boolean fieldCentric = false;
     private double turretOffsetDeg = 0;        // angle the encoder's 0 stands for
     private boolean turretHomed = false;
     private boolean homing = false;
@@ -115,18 +107,15 @@ public class BioBuzzTeleOp extends LinearOpMode {
 
     @Override
     public void runOpMode() {
-        panels = PanelsTelemetry.INSTANCE.getTelemetry();
         initHardware();
 
-        panels.addLine("BioBuzz TeleOp ready.");
-        panels.addLine("Turret must face straight forward now (or press Options on controller 2 after PLAY to home it).");
-        panels.addData("Pinpoint", pinpoint != null ? "OK (field-centric available)" : "not found (robot-centric only)");
-        panels.update(telemetry);
+        telemetry.addLine("BioBuzz TeleOp ready.");
+        telemetry.addLine("Turret must face straight forward now (or press Options on controller 2 after PLAY to home it).");
+        telemetry.update();
 
         waitForStart();
 
         while (opModeIsActive()) {
-            if (pinpoint != null) pinpoint.update();
             drive();
             turret();
             ballPath();
@@ -141,11 +130,10 @@ public class BioBuzzTeleOp extends LinearOpMode {
         backLeft   = hardwareMap.get(DcMotorEx.class, "backLeft");
         frontRight = hardwareMap.get(DcMotorEx.class, "frontRight");
         backRight  = hardwareMap.get(DcMotorEx.class, "backRight");
-        // One place for the drive directions: pedro/Constants.java (the Mecanum Tuner checks them).
-        frontLeft.setDirection(Constants.drivetrainConfig.frontLeftDirection.get());
-        backLeft.setDirection(Constants.drivetrainConfig.backLeftDirection.get());
-        frontRight.setDirection(Constants.drivetrainConfig.frontRightDirection.get());
-        backRight.setDirection(Constants.drivetrainConfig.backRightDirection.get());
+        frontLeft.setDirection(FRONT_LEFT_DIR);
+        backLeft.setDirection(BACK_LEFT_DIR);
+        frontRight.setDirection(FRONT_RIGHT_DIR);
+        backRight.setDirection(BACK_RIGHT_DIR);
         for (DcMotorEx m : new DcMotorEx[]{frontLeft, backLeft, frontRight, backRight}) {
             m.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
             m.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
@@ -182,13 +170,6 @@ public class BioBuzzTeleOp extends LinearOpMode {
 
         handoff = hardwareMap.get(DistanceSensor.class, "handoffColor");
         turretHome = hardwareMap.get(TouchSensor.class, "turretHome");
-
-        try {
-            pinpoint = Constants.localizer(hardwareMap);
-            pinpoint.setPose(new Pose(0, 0, 0));
-        } catch (Exception e) {
-            pinpoint = null;
-        }
     }
 
     // ---------------------------------------------------------------- drive (controller 1)
@@ -196,17 +177,6 @@ public class BioBuzzTeleOp extends LinearOpMode {
         double y  = -gamepad1.left_stick_y;   // forward
         double x  =  gamepad1.left_stick_x;   // right
         double rx =  gamepad1.right_stick_x;  // turn right
-
-        if (gamepad1.shareWasPressed() && pinpoint != null) fieldCentric = !fieldCentric;
-        if (gamepad1.optionsWasPressed() && pinpoint != null) pinpoint.setPose(new Pose(0, 0, 0));
-
-        if (fieldCentric && pinpoint != null) {
-            double h = pinpoint.pose().heading();   // counter-clockwise positive
-            double rotX = x * Math.cos(-h) - y * Math.sin(-h);
-            double rotY = x * Math.sin(-h) + y * Math.cos(-h);
-            x = rotX * 1.1;  // strafing is a little slower than driving
-            y = rotY;
-        }
 
         double scale = gamepad1.right_bumper ? SLOW_MODE : 1.0;
         double d = Math.max(Math.abs(y) + Math.abs(x) + Math.abs(rx), 1.0);
@@ -327,20 +297,15 @@ public class BioBuzzTeleOp extends LinearOpMode {
         turretLift.setPower(lift);
     }
 
-    // ---------------------------------------------------------------- screen (Driver Hub + Panels)
+    // ---------------------------------------------------------------- screen (Driver Hub)
     private void show() {
-        panels.addData("Drive", fieldCentric ? "FIELD-centric" : "robot-centric");
-        panels.addData("Turret", String.format("%.0f deg%s", turretDeg(),
+        telemetry.addData("Turret", String.format("%.0f deg%s", turretDeg(),
                 homing ? "  (homing...)" : turretHomed ? "  (homed)" : "  (zero = facing forward at INIT)"));
-        panels.addData("Ball waiting", ballWaiting()
+        telemetry.addData("Ball waiting", ballWaiting()
                 ? (handoffMm() < NECTAR_MM ? "NECTAR" : "POLLEN") + String.format(" (%.0f mm)", handoffMm())
                 : "no");
-        panels.addData("Flywheel", String.format("%.0f / %.0f rpm (trim %+.0f)", flywheelRpm(), targetRpm(), rpmTrim));
-        if (pinpoint != null) {
-            Pose p = pinpoint.pose();
-            panels.addData("Pinpoint", String.format("x %.1f  y %.1f in  heading %.0f deg", p.x(), p.y(), Math.toDegrees(p.heading())));
-        }
-        panels.update(telemetry);
+        telemetry.addData("Flywheel", String.format("%.0f / %.0f rpm (trim %+.0f)", flywheelRpm(), targetRpm(), rpmTrim));
+        telemetry.update();
     }
 
     private void stopAll() {

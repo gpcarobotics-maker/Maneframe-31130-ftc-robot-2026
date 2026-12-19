@@ -1,7 +1,7 @@
 repositories {
     mavenCentral()
-    maven { url 'https://repo.dairy.foundation/releases/' } // Pedro Pathing tuning and Panels (Sloth)
-    maven { url 'https://mymaven.bylazar.com/releases' } // Panels dashboard
+    // maven { url 'https://repo.dairy.foundation/releases/' } // Pedro Pathing tuning and Panels: off for the comp
+    // maven { url 'https://mymaven.bylazar.com/releases' } // Panels dashboard: off for the comp
     google() // Needed for androidx
 }
 
@@ -16,11 +16,12 @@ dependencies {
     implementation 'org.firstinspires.ftc:Vision:12.0.0'
     implementation 'androidx.appcompat:appcompat:1.2.0'
 
-    // Pedro Pathing 3 (path following with the goBILDA Pinpoint)
-    implementation 'com.pedropathing:revhub:3.0.2'
-    implementation 'com.pedropathing:tuning:1.0.3'
+    // Pedro Pathing 3 and Panels are OFF for the comp (no odometry pods). To bring them back, uncomment
+    // these and restore the pedro/ folder and PedroAuto.java from branch claude-b/biobuzz-teleop.
+    // implementation 'com.pedropathing:revhub:3.0.2'
+    // implementation 'com.pedropathing:tuning:1.0.3'
 
-    // Panels dashboard (http://192.168.43.1:8001): telemetry, field view, live settings
-    implementation 'com.bylazar:fullpanels:1.0.21'
+    // Panels dashboard (http://192.168.43.1:8001)
+    // implementation 'com.bylazar:fullpanels:1.0.21'
 }
 

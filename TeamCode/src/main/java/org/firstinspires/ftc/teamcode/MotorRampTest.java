@@ -1,6 +1,5 @@
 package org.firstinspires.ftc.teamcode;
 
-import com.bylazar.configurables.annotations.Configurable;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import com.qualcomm.robotcore.hardware.DcMotor;
@@ -16,9 +15,8 @@ import com.qualcomm.robotcore.util.ElapsedTime;
  * The HD Hex encoder counts 28 ticks per motor turn. A bare HD Hex tops out near 6000 rpm.
  *
  * Make sure the motor is free to spin before you press PLAY.
- * The numbers below can be changed live in Panels (http://192.168.43.1:8001).
+ * Change the numbers below and rebuild to adjust the test.
  */
-@Configurable
 @TeleOp(name = "Motor Ramp Test", group = "Test")
 public class MotorRampTest extends LinearOpMode {
 
