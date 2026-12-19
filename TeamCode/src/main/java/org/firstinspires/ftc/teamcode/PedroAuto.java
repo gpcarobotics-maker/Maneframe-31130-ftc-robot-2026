@@ -33,10 +33,10 @@ import org.firstinspires.ftc.teamcode.pedro.PanelsDraw;
  * The timed auto is still there as "Auto (Timed backup)". Use it if the Pinpoint isn't working
  * or Pedro isn't tuned yet. This OpMode will not move until Constants.TUNED is true.
  *
- * After it finishes, the Driver Station automatically loads "Mecanum Drive (PS5)".
+ * After it finishes, the Driver Station automatically loads "BioBuzz TeleOp".
  */
 @Configurable
-@Autonomous(name = "Pedro Auto", group = "Auto", preselectTeleOp = "Mecanum Drive (PS5)")
+@Autonomous(name = "Pedro Auto", group = "Auto", preselectTeleOp = "BioBuzz TeleOp")
 public class PedroAuto extends LinearOpMode {
 
     // ---------- TUNE THESE ON THE PRACTICE FIELD (inches), or live in Panels ----------

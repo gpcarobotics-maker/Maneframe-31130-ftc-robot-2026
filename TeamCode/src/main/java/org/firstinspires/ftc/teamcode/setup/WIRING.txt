@@ -1,0 +1,114 @@
+BIOBUZZ ROBOT - WHERE EVERYTHING PLUGS IN
+==========================================
+
+The names must match the Robot Configuration "thefinalconfig" on the Control Hub exactly
+(capital letters too). The full configuration file is at the bottom of this file.
+
+
+CONTROL HUB  (address 173)
+--------------------------
+  Motor 0    frontLeft      front left drive motor   (HD Hex + UltraPlanetary)
+  Motor 1    backLeft       back left drive motor
+  Motor 2    frontRight     front right drive motor
+  Motor 3    backRight      back right drive motor
+             -> each motor's encoder cable goes in the ENCODER port with the SAME number
+
+  I2C 0      pinpoint       goBILDA Pinpoint
+                            (forward odometry pod -> Pinpoint X port, strafe pod -> Y port)
+  I2C 1      intakeColor    REV Color Sensor V3 at the intake
+  I2C 2      handoffColor   REV Color Sensor V3 at the top of the turret lift (holder P33)
+  I2C 3      (empty)
+
+  Digital 0-1  turretHome   REV Touch Sensor in the turret stop post (homing)
+
+  USB 3.0    limelight      Limelight 3A (on the turret)
+  RS485      cable to the Expansion Hub
+  XT30       battery power
+
+
+EXPANSION HUB 2  (address 2)
+----------------------------
+  Motor 0    turret         turret motor        (HD Hex + 3:1 + 4:1)
+  Motor 1    flywheel       flywheel motor      (HD Hex + 3:1)
+  Motor 2    turretLift     turret lift motor   (HD Hex + 3:1)
+  Motor 3    fixedLift      fixed lift motor    (HD Hex + 5:1)
+             -> each motor's encoder cable goes in the ENCODER port with the SAME number
+
+  Servo 0    intakeLeft     left intake servo   (Smart Robot Servo V2, CONTINUOUS mode)
+  Servo 1    intakeRight    right intake servo  (Smart Robot Servo V2, CONTINUOUS mode)
+  Servo 2-5  (empty)
+
+  Nothing else on this hub (I2C, digital and analog are empty).
+
+  "Left" and "right" = as seen from behind the robot, looking forward.
+
+  TOTAL: 8 of 8 motor ports, 2 of 12 servo ports, 3 I2C devices, 1 touch sensor, Limelight on USB.
+
+
+RULES THAT SAVE TIME
+--------------------
+  * Encoder cable in the encoder port with the same number as its motor.
+    (Crossed cables once made the old flywheel read 0 rpm.)
+  * Set both Smart Robot Servos to CONTINUOUS mode with the REV SRS Programmer
+    BEFORE installing them.
+  * The Expansion Hub's address must be 2. If the Driver Hub says
+    "Expansion Hub 2 was missing": check the RS485 cable, set the address with
+    REV Hardware Client, then Restart Robot.
+  * Change motor directions ONE mechanism at a time.
+  * The turret must face straight forward when you press INIT (= 0 degrees),
+    or press Options on controller 2 to home it on its touch sensor.
+
+
+FIRST POWER-ON CHECKS  (robot on a stand, wheels off the floor)
+---------------------------------------------------------------
+  1. Restart Robot: the Driver Hub shows no warnings (no "missing" hubs or devices).
+  2. Drive: run "BioBuzz TeleOp", push controller 1's left stick forward.
+     All four wheels should spin to drive forward. A backwards wheel is fixed in
+     pedro/Constants.java (the Mecanum Tuner tells you which), not in the TeleOp.
+  3. Turret: turret facing forward, INIT, PLAY. Screen shows "Turret 0 deg".
+     Controller 2 right stick RIGHT: turret turns clockwise (seen from above) and the
+     angle goes DOWN. If not, flip TURRET_REVERSED (in BioBuzzTeleOp or live in Panels).
+  4. Homing: controller 2 Options. The turret turns slowly clockwise until the touch
+     sensor clicks, then goes back to the front.
+  5. Intake: hold controller 2 L2. The band drum pulls a ball in and both lifts carry it
+     up. Fix any backwards part with its ..._REVERSED setting.
+  6. Hand-off sensor: a POLLEN at the top of the turret lift shows "POLLEN (about 14 mm)",
+     a NECTAR shows "NECTAR (about 3 mm)".
+  7. Flywheel: hold controller 2 R1. The rpm climbs to the target and controller 2
+     rumbles at speed. The wheels must spin so a ball goes UP and OUT.
+
+
+PUTTING THE CONFIGURATION ON ANOTHER CONTROL HUB
+------------------------------------------------
+  It's already on Control Hub 2 as the active configuration. For another hub:
+  1. Save the text between the lines below as  thefinalconfig.xml
+  2. Copy it into the hub's FIRST folder (hub on USB -> File Explorer, or
+     adb push thefinalconfig.xml /sdcard/FIRST/ )
+  3. Driver Hub: three dots > Configure Robot > thefinalconfig > Activate, then Restart Robot.
+
+--------------------------------- thefinalconfig.xml ---------------------------------
+<?xml version='1.0' encoding='UTF-8' standalone='yes' ?>
+<Robot type="FirstInspires-FTC">
+    <LynxUsbDevice name="Control Hub Portal" serialNumber="(embedded)" parentModuleAddress="173">
+        <LynxModule name="Expansion Hub 2" port="2">
+            <RevRoboticsUltraplanetaryHDHexMotor name="turret" port="0" />
+            <RevRoboticsUltraplanetaryHDHexMotor name="flywheel" port="1" />
+            <RevRoboticsUltraplanetaryHDHexMotor name="turretLift" port="2" />
+            <RevRoboticsUltraplanetaryHDHexMotor name="fixedLift" port="3" />
+            <ContinuousRotationServo name="intakeLeft" port="0" />
+            <ContinuousRotationServo name="intakeRight" port="1" />
+        </LynxModule>
+        <LynxModule name="Control Hub" port="173">
+            <RevRoboticsUltraplanetaryHDHexMotor name="frontLeft" port="0" />
+            <RevRoboticsUltraplanetaryHDHexMotor name="backLeft" port="1" />
+            <RevRoboticsUltraplanetaryHDHexMotor name="frontRight" port="2" />
+            <RevRoboticsUltraplanetaryHDHexMotor name="backRight" port="3" />
+            <RevTouchSensor name="turretHome" port="1" />
+            <goBILDAPinpoint name="pinpoint" port="0" bus="0" />
+            <RevColorSensorV3 name="intakeColor" port="0" bus="1" />
+            <RevColorSensorV3 name="handoffColor" port="0" bus="2" />
+        </LynxModule>
+    </LynxUsbDevice>
+    <EthernetDevice name="limelight" serialNumber="EthernetOverUsb:eth0:172.29.0.27" port="-1" ipAddress="172.29.0.1" />
+</Robot>
+--------------------------------------------------------------------------------------
