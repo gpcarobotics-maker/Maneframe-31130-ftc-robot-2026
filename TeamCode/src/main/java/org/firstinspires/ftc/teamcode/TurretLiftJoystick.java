@@ -16,12 +16,12 @@ import com.qualcomm.robotcore.hardware.DcMotorSimple;
  * Hold R1 for slow, fine control (30% of the stick).
  * The screen shows the power and the motor speed, so you can see how much the lift needs.
  *
- * Same motor and direction as BioBuzz TeleOp ("turretLift", TURRET_LIFT_REVERSED = true).
+ * Same motor and direction as BioBuzz TeleOp ("turretLift", its TURRET_LIFT_REVERSED).
  */
 @TeleOp(name = "Turret Lift Joystick", group = "Test")
 public class TurretLiftJoystick extends LinearOpMode {
 
-    public static boolean TURRET_LIFT_REVERSED = true;   // keep the same as BioBuzzTeleOp
+    public static boolean TURRET_LIFT_REVERSED = BioBuzzTeleOp.TURRET_LIFT_REVERSED;
     public static double DEADBAND = 0.05;                // stick noise ignored below this
     public static double SLOW = 0.3;                     // R1 held: max power
 

@@ -1,100 +1,87 @@
 BIOBUZZ ROBOT - WHERE EVERYTHING PLUGS IN
 ==========================================
 
-The names must match the Robot Configuration "thefinalconfig" on the Control Hub exactly
-(capital letters too). The full configuration file is at the bottom of this file.
+The names must match the Robot Configuration on the Control Hub exactly (capital letters too).
+The team made that configuration on the Driver Hub. It is the master: this file only describes it, and nobody should
+load an old thefinalconfig.xml over it (the copy that used to be in this file was out of date and has been removed).
+
+"Left" and "right" = as seen from behind the robot, looking forward.
 
 
-CONTROL HUB  (address 173)
---------------------------
-  Motor 0    frontLeft      front left drive motor   (HD Hex + UltraPlanetary)
-  Motor 1    backLeft       back left drive motor
-  Motor 2    frontRight     front right drive motor
-  Motor 3    backRight      back right drive motor
-             -> each motor's encoder cable goes in the ENCODER port with the SAME number
+1. ON THE ROBOT NOW
+-------------------
+  CONTROL HUB
+    Motor 0    frontLeft      front left drive motor
+    Motor 1    backLeft       back left drive motor
+    Motor 2    turretLift     turret lift motor    (HD Hex + 3:1)
+    Servo 0    intakeLeft     left intake servo    (Smart Robot Servo, CONTINUOUS mode)
+    USB 3.0    limelight      Limelight 3A
 
-  I2C 0      (empty)        goBILDA Pinpoint and odometry pods are OFF for the comp
-  I2C 1      (empty)        color sensors are OFF for the comp
-  I2C 2      (empty)        (operator picks POLLEN/NECTAR with Square/Circle, stages with Cross)
-  I2C 3      (empty)
+  EXPANSION HUB 2  (address 2)
+    Motor 0    frontRight     front right drive motor
+    Motor 1    backRight      back right drive motor
+    Motor 2    flywheel       flywheel motor       (HD Hex + 3:1)
+    Motor 3    fixedLift      fixed lift motor     (HD Hex + 5:1)
+    Servo 0    intakeRight    right intake servo   (Smart Robot Servo, CONTINUOUS mode)
 
-  Digital 0-1  (empty)      turret home switch is OFF the robot for now
-
-  USB 3.0    limelight      Limelight 3A (on the turret)
-  RS485      cable to the Expansion Hub
-  XT30       battery power
+  Ports 0 and 1 for frontRight / backRight may be the other way round since the team's fix on 2026-12-19.
+  "Drive Wheel Test" shows it. The code only uses the names, so either way works.
 
 
-EXPANSION HUB 2  (address 2)
-----------------------------
-  Motor 0    (empty)        turret motor is OFF the robot for now
-  Motor 1    flywheel       flywheel motor      (HD Hex + 3:1)
-  Motor 2    turretLift     turret lift motor   (HD Hex + 3:1)
-  Motor 3    fixedLift      fixed lift motor    (HD Hex + 5:1)
-             -> each motor's encoder cable goes in the ENCODER port with the SAME number
+2. TO ADD FOR THE NEW ROBOT (CAD AV2.1)
+---------------------------------------
+The team adds these on the Driver Hub: three dots > Configure Robot > the active configuration > Edit.
+BioBuzz TeleOp runs without them and lists on the screen what is missing, so they can be added one at a time.
 
-  Servo 0    intakeLeft     left intake servo   (Smart Robot Servo V2, CONTINUOUS mode)
-  Servo 1    intakeRight    right intake servo  (Smart Robot Servo V2, CONTINUOUS mode)
-  Servo 2-5  (empty)
+  Name           Where                          Type in the configuration
+  turret         Control Hub motor 3            REV Robotics UltraPlanetary HD Hex motor   (3:1 + 4:1)
+  laneFeeder     Expansion Hub servo 1          Continuous Rotation Servo  (set CONTINUOUS with the SRS Programmer first)
+  turretHome     Control Hub digital 1          REV Touch Sensor    (cable in the plug marked 0-1; it uses channel 1)
+  laneColor      Control Hub I2C bus 1          REV Color Sensor V3
+  handoffColor   Control Hub I2C bus 2          REV Color Sensor V3
+  imu            Control Hub I2C bus 0          the hub's built-in IMU. Usually there already
 
-  Nothing else on this hub (I2C, digital and analog are empty).
+  Odometry pods: NO names to add. Their encoders use the encoder ports of two drive motors:
+    forward pod  Control Hub ENCODER port 0     (unplug that drive motor's encoder cable; the motor's power cable stays)
+    strafe pod   Expansion Hub ENCODER port 0   (same)
+  Use port 0, not 1 or 2: these encoders count too fast for the middle ports.
 
-  "Left" and "right" = as seen from behind the robot, looking forward.
+  Turret and flywheel, encoder cables: they MUST be in the encoder port with the same number as the motor. Without them
+  the flywheel reads 0 rpm, and the turret locks itself because it can't see its limits.
 
-  TOTAL (comp): 7 of 8 motor ports, 2 of 12 servo ports, no sensors, Limelight on USB.
+  Limelight: pipeline 0 must be an AprilTag pipeline (family 36h11, tag size 82.55 mm = 3.25 in). Set it on the
+  Limelight's own web page.
+
+  TOTAL: 8 of 8 motor ports, 3 of 12 servo ports, 2 color sensors, 1 touch sensor, 2 pod encoders, Limelight on USB.
+
+
+3. FIRST POWER-ON OF THE NEW ROBOT  (on a stand, wheels off the floor, hands clear)
+-----------------------------------------------------------------------------------
+Do these in order. Change ONE direction at a time.
+  1. Restart Robot: the Driver Hub shows no warnings.
+  2. "Drive Wheel Test": each wheel turns the way that drives forward.
+  3. "New Robot Check", turret pointing forward. Pick each thing with the D-pad and push the stick up gently:
+       turret        must turn LEFT            (Turret.REVERSED)
+       turretLift    must carry a ball up      (TURRET_LIFT_REVERSED)
+       fixedLift     must carry a ball up      (FIXED_LIFT_REVERSED)
+       flywheel      must throw a ball out     (FLYWHEEL_REVERSED)
+       intakeLeft, intakeRight  pull a ball in (INTAKE_..._REVERSED)
+       laneFeeder    must push a ball back     (FEEDER_REVERSED)
+     The settings are at the top of BioBuzzTeleOp.java and Turret.java. The two lift directions were confirmed on the
+     old build, where the motors sat differently: check them again.
+  4. Still in "New Robot Check": press the home switch by hand and see PRESSED. Hold a POLLEN and a NECTAR in front of
+     each color sensor, write the numbers down, and set BALL_WAITING_MM, NECTAR_MM and LANE_BALL_MM from them.
+  5. Robot on the floor, push it by hand: forward makes x go up, left makes y go up, turning left makes heading go up.
+     If not, flip FORWARD_POD_REVERSED or STRAFE_POD_REVERSED in Pods.java. Push it exactly 1 m to check the scale.
+  6. "BioBuzz TeleOp": home the turret (controller 2 Options). It turns LEFT slowly to the switch, then back to the front.
+     Keep a hand on STOP the first time.
+  7. "Auto (Odometry pods)" only after step 5. Until then use "Auto (Timed backup)"; its times were set on the old robot.
 
 
 RULES THAT SAVE TIME
 --------------------
-  * Encoder cable in the encoder port with the same number as its motor.
-    (Crossed cables once made the old flywheel read 0 rpm.)
-  * Set both Smart Robot Servos to CONTINUOUS mode with the REV SRS Programmer
-    BEFORE installing them.
-  * The Expansion Hub's address must be 2. If the Driver Hub says
-    "Expansion Hub 2 was missing": check the RS485 cable, set the address with
-    REV Hardware Client, then Restart Robot.
-  * Change motor directions ONE mechanism at a time.
-  * No turret turning for now: the launcher points straight ahead; aim with the robot.
-
-
-FIRST POWER-ON CHECKS  (robot on a stand, wheels off the floor)
----------------------------------------------------------------
-  1. Restart Robot: the Driver Hub shows no warnings (no "missing" hubs or devices).
-  2. Drive: run "BioBuzz TeleOp", push controller 1's left stick forward.
-     All four wheels should spin to drive forward. A backwards wheel is fixed in
-     BioBuzzTeleOp.java (FRONT_LEFT_DIR etc.) and in Auto.java.
-  3. Intake: hold controller 2 L2. The band drum pulls a ball in and the fixed lift
-     carries it up. Hold Cross to bring it up the turret lift. Fix any backwards part
-     with its ..._REVERSED setting.
-  4. Flywheel: hold controller 2 R1. The rpm climbs to the target and controller 2
-     rumbles at speed. The wheels must spin so a ball goes UP and OUT.
-
-PUTTING THE CONFIGURATION ON ANOTHER CONTROL HUB
-------------------------------------------------
-  It's already on Control Hub 2 as the active configuration. For another hub:
-  1. Save the text between the lines below as  thefinalconfig.xml
-  2. Copy it into the hub's FIRST folder (hub on USB -> File Explorer, or
-     adb push thefinalconfig.xml /sdcard/FIRST/ )
-  3. Driver Hub: three dots > Configure Robot > thefinalconfig > Activate, then Restart Robot.
-
---------------------------------- thefinalconfig.xml ---------------------------------
-<?xml version='1.0' encoding='UTF-8' standalone='yes' ?>
-<Robot type="FirstInspires-FTC">
-    <LynxUsbDevice name="Control Hub Portal" serialNumber="(embedded)" parentModuleAddress="173">
-        <LynxModule name="Expansion Hub 2" port="2">
-            <RevRoboticsUltraplanetaryHDHexMotor name="flywheel" port="1" />
-            <RevRoboticsUltraplanetaryHDHexMotor name="turretLift" port="2" />
-            <RevRoboticsUltraplanetaryHDHexMotor name="fixedLift" port="3" />
-            <ContinuousRotationServo name="intakeLeft" port="0" />
-            <ContinuousRotationServo name="intakeRight" port="1" />
-        </LynxModule>
-        <LynxModule name="Control Hub" port="173">
-            <RevRoboticsUltraplanetaryHDHexMotor name="frontLeft" port="0" />
-            <RevRoboticsUltraplanetaryHDHexMotor name="backLeft" port="1" />
-            <RevRoboticsUltraplanetaryHDHexMotor name="frontRight" port="2" />
-            <RevRoboticsUltraplanetaryHDHexMotor name="backRight" port="3" />
-        </LynxModule>
-    </LynxUsbDevice>
-    <EthernetDevice name="limelight" serialNumber="EthernetOverUsb:eth0:172.29.0.27" port="-1" ipAddress="172.29.0.1" />
-</Robot>
---------------------------------------------------------------------------------------
+  * Set the Smart Robot Servos to CONTINUOUS mode with the REV SRS Programmer BEFORE installing them.
+  * The Expansion Hub's address must be 2. If the Driver Hub says "Expansion Hub 2 was missing": check the RS485 cable,
+    set the address with REV Hardware Client, then Restart Robot.
+  * The turret can't go all the way round: hard stops at about 172 degrees left and 169 right. The code stops at 165.
+    It assumes the turret points forward at the FIRST INIT after power-on, unless it is homed.
