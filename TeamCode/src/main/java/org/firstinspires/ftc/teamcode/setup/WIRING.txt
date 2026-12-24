@@ -74,7 +74,8 @@ Do these in order. Change ONE direction at a time.
   5. Robot on the floor, push it by hand: forward makes x go up, left makes y go up, turning left makes heading go up.
      If not, flip FORWARD_POD_REVERSED or STRAFE_POD_REVERSED in Pods.java. Push it exactly 1 m to check the scale.
   6. "BioBuzz TeleOp": home the turret (controller 2 Options). It turns LEFT slowly to the switch, then back to the front.
-     Keep a hand on STOP the first time.
+     Keep a hand on STOP the first time. Then check that 0 degrees really is straight forward; if not, correct
+     HOME_DEG in Turret.java by the difference.
   7. "Auto (Odometry pods)" only after step 5. Until then use "Auto (Timed backup)"; its times were set on the old robot.
 
 
@@ -83,5 +84,5 @@ RULES THAT SAVE TIME
   * Set the Smart Robot Servos to CONTINUOUS mode with the REV SRS Programmer BEFORE installing them.
   * The Expansion Hub's address must be 2. If the Driver Hub says "Expansion Hub 2 was missing": check the RS485 cable,
     set the address with REV Hardware Client, then Restart Robot.
-  * The turret can't go all the way round: hard stops at about 172 degrees left and 169 right. The code stops at 165.
+  * The turret can't go all the way round: hard stops at about 173 degrees left and 169 right. The code stops at 165.
     It assumes the turret points forward at the FIRST INIT after power-on, unless it is homed.

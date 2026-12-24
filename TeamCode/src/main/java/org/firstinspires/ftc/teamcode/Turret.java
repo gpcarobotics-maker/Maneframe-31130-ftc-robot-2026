@@ -14,7 +14,7 @@ import com.qualcomm.robotcore.util.ElapsedTime;
  * TURRET: turning, soft limits, homing and Limelight aiming.
  *
  * 0 degrees = straight forward, + = turned LEFT (counter-clockwise seen from above).
- * It can't go all the way round: the hard stops are at about +172 and -169 degrees (the cables need the gap at the back),
+ * It can't go all the way round: the hard stops are at about +173.6 and -169.3 degrees (the cables need the gap at the back),
  * so the code stops at +/-165.
  *
  * Works without the turret motor too: then fitted() is false and nothing here does anything.
@@ -29,7 +29,7 @@ public class Turret {
     public static double KP = 0.02;              // power per degree when going to an angle
     public static double MIN_POWER = 0.08;       // enough to get it moving
     public static double CLOSE_ENOUGH_DEG = 1.5;
-    public static double HOME_DEG = 171.5;       // angle where the stop dog presses the home switch (left end, from the CAD)
+    public static double HOME_DEG = 173.3;       // angle where the stop dog presses the home switch (left end, from the CAD). Measure it once on the robot
     public static double HOME_POWER = 0.25;
     public static int LIMELIGHT_PIPELINE = 0;    // must be an AprilTag pipeline (tag size 3.25 in = 82.55 mm)
 
