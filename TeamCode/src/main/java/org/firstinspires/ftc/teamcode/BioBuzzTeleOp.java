@@ -84,11 +84,10 @@ public class BioBuzzTeleOp extends LinearOpMode {
     // true = 45T/15T pulleys (new robot). false = equal pulleys (the robot before AV2.2).
     // MUST match the robot: "false" with the new pulleys would spin the wheels 3 times too fast.
     public static boolean FAST_FLYWHEEL = true;
-    // From the CAD's simulation, NOT tested. Distance = turret's middle to the middle of the CELL's opening:
-    //   POLLEN  1.0 m 2560   1.5 m 2580   2.0 m 2780   2.5 m 3100   3.0 m 3350
-    //   NECTAR  1.0 to 1.5 m 3750   1.75 m 3850   (farther: don't count on it)
-    public static double POLLEN_RPM = 2700;
-    public static double NECTAR_RPM = 3800;
+    // From the CAD's simulation, NOT tested. Used without auto-aim: shoot from 1.75 m (turret's middle to the middle of the
+    // CELL's opening, flat on the floor). Other distances: the tables in Aim.java, or D-pad up / down.
+    public static double POLLEN_RPM = 2730;
+    public static double NECTAR_RPM = 3780;
     public static double OLD_POLLEN_RPM = 1750;  // used when FAST_FLYWHEEL is false
     public static double OLD_NECTAR_RPM = 1850;
     public static double RPM_STEP = 100;         // one press of D-pad up / down
