@@ -4,6 +4,7 @@ import com.qualcomm.hardware.rev.RevHubOrientationOnRobot;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.HardwareMap;
 import com.qualcomm.robotcore.hardware.IMU;
+import com.qualcomm.robotcore.util.ElapsedTime;
 
 import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
 
@@ -30,6 +31,12 @@ public class Pods {
     static final double STRAFE_POD_FORWARD_MM = 0.0;            // strafe pod is level with the middle, so turning doesn't move it
 
     public double x, y, heading;
+    public double vx, vy;          // speed in the same directions as x and y, mm per second
+    public double turnSpeed;       // radians per second, left is +
+    public double speedChange;     // how much the speed changed over about the last 0.15 s, mm per second
+
+    private double slowVx, slowVy;
+    private final ElapsedTime loop = new ElapsedTime();
 
     private final IMU imu;  // null if the Robot Configuration has no "imu"
     private final DcMotorEx forwardPod, strafePod;
@@ -58,6 +65,8 @@ public class Pods {
     public void reset() {
         if (imu != null) imu.resetYaw();
         x = y = heading = lastYaw = 0;
+        vx = vy = turnSpeed = speedChange = slowVx = slowVy = 0;
+        loop.reset();
         lastForward = forwardPod.getCurrentPosition();
         lastStrafe = strafePod.getCurrentPosition();
     }
@@ -79,9 +88,20 @@ public class Pods {
         ds -= STRAFE_POD_FORWARD_MM * turned;
 
         double mid = heading + turned / 2;
-        x += df * Math.cos(mid) - ds * Math.sin(mid);
-        y += df * Math.sin(mid) + ds * Math.cos(mid);
+        double dx = df * Math.cos(mid) - ds * Math.sin(mid), dy = df * Math.sin(mid) + ds * Math.cos(mid);
+        x += dx;
+        y += dy;
         heading = wrap(heading + turned);
+
+        double dt = Math.max(loop.seconds(), 0.001);
+        loop.reset();
+        double quick = dt / (dt + 0.03), slow = dt / (dt + 0.15);
+        vx += quick * (dx / dt - vx);
+        vy += quick * (dy / dt - vy);
+        turnSpeed += quick * (turned / dt - turnSpeed);
+        slowVx += slow * (vx - slowVx);
+        slowVy += slow * (vy - slowVy);
+        speedChange = Math.hypot(vx - slowVx, vy - slowVy);
     }
 
     static double wrap(double a) {

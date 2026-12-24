@@ -89,3 +89,14 @@ RULES THAT SAVE TIME
     set the address with REV Hardware Client, then Restart Robot.
   * The turret can't go all the way round: hard stops at about 173 degrees left and 169 right. The code stops at 165.
     It assumes the turret points forward at the FIRST INIT after power-on, unless it is homed.
+
+AUTO-AIM (new robot only). Shoots from the walls and while driving. Controller 2: D-pad right = on, D-pad left = off.
+   Needs: turret, limelight, imu and both pods working ("New Robot Check" first), and the 45T/15T pulleys.
+   Limelight pipeline 0 = AprilTags, 36h11, tag size 82.55 mm.
+   Test in this order:
+     1. Parked, auto-aim on. "Goal ... m away" must match a tape measure from the turret's middle to the goal's opening
+        (flat on the floor). If it's off, change CAMERA_UP_DEG in Aim.java.
+     2. Drive slowly. "Goal at" must stay about the same. If it wanders, a pod is reversed (Pods.java).
+     3. Shoot parked at 1.25, 1.75 and 2.25 m and correct the rpm tables in Aim.java. They come from a simulation.
+     4. Then shoot while driving slowly. Set POLLEN_MAX_SPEED in Aim.java to 300 first, and raise it when it scores.
+   With its back to a wall the robot can shoot. With its front to the wall it can't: the turret can't point straight back.

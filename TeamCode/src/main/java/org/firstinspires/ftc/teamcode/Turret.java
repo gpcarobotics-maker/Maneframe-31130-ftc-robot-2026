@@ -29,6 +29,10 @@ public class Turret {
     public static double KP = 0.02;              // power per degree when going to an angle
     public static double MIN_POWER = 0.08;       // enough to get it moving
     public static double CLOSE_ENOUGH_DEG = 1.5;
+    public static double TRACK_KP = 0.025;       // following a moving goal: power per degree off
+    public static double DEG_PER_SEC = 300;      // turret speed at full power, for following a moving goal. Measure it once on the robot
+    public static double ON_TARGET_DEG = 2;      // close enough to shoot
+    public static double SEARCH_POWER = 0.25;    // auto-aim doesn't know where the goal is: sweeps left and right at this power
     public static double HOME_DEG = 173.3;       // angle where the stop dog presses the home switch (left end, from the CAD). Measure it once on the robot
     public static double HOME_POWER = 0.25;
     public static int LIMELIGHT_PIPELINE = 0;    // must be an AprilTag pipeline (tag size 3.25 in = 82.55 mm)
@@ -47,6 +51,9 @@ public class Turret {
 
     private boolean homing = false, toFront = false, homed = false, locked = false;
     private double angle = 0;
+    private long lastPicture = 0;
+    private boolean onTarget = false;
+    private int searchWay = 1;
     private double movedFrom = 0;                          // where the turret was when it last clearly moved
     private final ElapsedTime sinceMoved = new ElapsedTime();
     private final ElapsedTime homingTimer = new ElapsedTime();
@@ -71,6 +78,8 @@ public class Turret {
     public boolean homePressed() { return homeSwitch != null && homeSwitch.isPressed(); }
     public double degrees() { return angle; }
     public String status() { return status; }
+    /** True while following the goal and pointing at it. */
+    public boolean onTarget() { return onTarget; }
 
     public void startCamera() {
         if (limelight == null || motor == null) return;   // no turret to aim: leave the camera alone
@@ -103,9 +112,11 @@ public class Turret {
      *   stick      right stick X: right is +
      *   goFront    pressed: turn back to 0 degrees
      *   goHome     pressed: find the home switch, then go back to 0 degrees
-     *   aim        held: turn toward this alliance's AprilTags
+     *   aim        turn toward the goal
+     *   goal       where the goal is (null or not possible: turn toward this alliance's AprilTags if the camera sees them)
      */
-    public void update(double stick, boolean goFront, boolean goHome, boolean aim, boolean redAlliance) {
+    public void update(double stick, boolean goFront, boolean goHome, boolean aim, boolean redAlliance, Aim goal) {
+        onTarget = false;
         if (motor == null) { status = "not in the Robot Configuration"; return; }
         angle = readDeg();
         boolean stickUsed = Math.abs(stick) > 0.1;
@@ -139,7 +150,7 @@ public class Turret {
             power = -stick * MAX_POWER;                      // stick right = turret turns right
         } else if (aim) {
             toFront = false;
-            power = aimPower(redAlliance);
+            power = goal != null && goal.possible ? followPower(goal) : aimPower(redAlliance, goal != null);
         } else if (toFront) {
             power = powerToward(-angle);
             if (power == 0) toFront = false;
@@ -192,8 +203,51 @@ public class Turret {
         return Math.signum(errorDeg) * p;
     }
 
-    private double aimPower(boolean red) {
+    /** Turns to the goal's angle and keeps up with it while the robot drives and turns. */
+    private double followPower(Aim goal) {
+        double want = Math.max(-SOFT_LIMIT_DEG, Math.min(SOFT_LIMIT_DEG, goal.turretDeg)), off = want - angle;
+        onTarget = Math.abs(off) < ON_TARGET_DEG && want == goal.turretDeg;
+        status = onTarget ? "aim: ON TARGET" : String.format("aim: %.1f deg off", off);
+        double p = goal.turretRate / DEG_PER_SEC + off * TRACK_KP;
+        if (Math.abs(off) > 0.7 && Math.abs(p) < MIN_POWER) p = Math.signum(off) * MIN_POWER;
+        return Math.max(-MAX_POWER, Math.min(MAX_POWER, p));
+    }
+
+    /** Hands a new camera picture to the goal finder. Call once per loop, before update(). */
+    public void look(Aim goal, boolean red) {
+        if (motor == null || limelight == null) return;
+        LLResult r = limelight.getLatestResult();
+        if (r == null || !r.isValid() || r.getStaleness() > 150 || r.getControlHubTimeStamp() == lastPicture) return;
+        lastPicture = r.getControlHubTimeStamp();
+        double[] x = new double[4], y = new double[4];
+        int[] n = new int[4];
+        for (LLResultTypes.FiducialResult f : r.getFiducialResults()) {
+            int g = group(f.getFiducialId(), red);
+            if (g < 0) continue;
+            x[g] += f.getTargetXDegrees();
+            y[g] += f.getTargetYDegrees();
+            n[g]++;
+        }
+        int best = -1;                                       // the raised CELL is the group highest in the picture
+        for (int g = 0; g < 4; g++) if (n[g] > 0 && (best < 0 || y[g] / n[g] > y[best] / n[best])) best = g;
+        if (best >= 0) goal.seen(x[best] / n[best], y[best] / n[best], n[best],
+                (r.getStaleness() + r.getCaptureLatency() + r.getTargetingLatency()) / 1000.0);
+    }
+
+    // BIOBUZZ tags: red 30-33 (scoring side) and 34-37 (audience side), blue 38-41 (audience) and 42-45 (scoring).
+    // Each group of four sits on one CELL. Returns the group, or -1 when it isn't this alliance's tag.
+    private static int group(int id, boolean red) {
+        int g = Math.floorDiv(id - 30, 4);
+        return g < 0 || g > 3 || (g < 2) != red ? -1 : g;
+    }
+
+    private double aimPower(boolean red, boolean search) {
         Double right = tagsDegreesRight(red);
+        if (right == null && search && limelight != null) {
+            if (Math.abs(angle) > SOFT_LIMIT_DEG - 12) searchWay = angle > 0 ? -1 : 1;
+            status = "aim: looking for the " + (red ? "RED" : "BLUE") + " tags";
+            return searchWay * SEARCH_POWER;
+        }
         if (right == null) { status = "aim: no " + (red ? "RED" : "BLUE") + " tags seen"; return 0; }
         double p = powerToward(-right);                      // tags to the right = turn right
         status = p == 0 ? "aim: ON TARGET" : String.format("aim: %.1f deg off", right);
@@ -205,13 +259,12 @@ public class Turret {
         if (limelight == null) return null;
         LLResult r = limelight.getLatestResult();
         if (r == null || !r.isValid() || r.getStaleness() > 150) return null;
-        // BIOBUZZ tags: red 30-33 (scoring side) and 34-37 (audience side), blue 38-41 (audience) and 42-45 (scoring).
-        // Each group of four sits on one HIVE target: aim at the middle of the group closest to straight ahead.
+        // Aim at the middle of the group closest to straight ahead.
         double[] sum = new double[4];
         int[] n = new int[4];
         for (LLResultTypes.FiducialResult f : r.getFiducialResults()) {
-            int g = Math.floorDiv(f.getFiducialId() - 30, 4);
-            if (g < 0 || g > 3 || (g < 2) != red) continue;
+            int g = group(f.getFiducialId(), red);
+            if (g < 0) continue;
             sum[g] += f.getTargetXDegrees();
             n[g]++;
         }

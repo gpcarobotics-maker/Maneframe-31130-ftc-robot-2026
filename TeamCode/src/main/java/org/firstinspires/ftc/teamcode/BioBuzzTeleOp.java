@@ -38,9 +38,11 @@ import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
  *   D-pad up / down ... flywheel speed +/- 100 rpm for both balls
  *   Right stick X ..... turn the turret (stops at +/-165 degrees)
  *   Triangle .......... turret back to the front
- *   D-pad right (hold)  aim the turret at our alliance's AprilTags with the Limelight
+ *   D-pad right ....... AUTO-AIM on: the turret follows our goal and the flywheel speed follows the distance, also while
+ *                       driving. R2 then shoots only when everything lines up (R2 + Cross = feed anyway)
+ *   D-pad left ........ auto-aim off (so does the right stick)
  *   Options ........... home the turret on its switch
- *   Controller 2 rumbles when the flywheel is at speed.
+ *   Controller 2 rumbles when the flywheel is at speed (auto-aim: when it can shoot).
  *
  * DURING INIT (controller 2): D-pad left / right = BLUE / RED alliance. Triangle = the turret points straight forward now.
  * START: point the turret straight forward before the FIRST INIT after power-on, or home it with Options.
@@ -112,10 +114,12 @@ public class BioBuzzTeleOp extends LinearOpMode {
     private DistanceSensor handoff, lane;           // null if not in the Robot Configuration
     private Turret turret;
     private Pods pods;
+    private final Aim aim = new Aim();
 
     // State
     private static boolean redAlliance = false;     // kept when the OpMode is restarted
     private boolean fieldCentric = false;
+    private boolean autoAim = false;
     private double rpmTrim = 0;
     private double rpm = 0;                         // flywheel, read once per loop
     private boolean wasAtSpeed = false;
@@ -151,8 +155,7 @@ public class BioBuzzTeleOp extends LinearOpMode {
             pods.update();
             readBallSensors();
             drive();
-            turret.update(gamepad2.right_stick_x, gamepad2.triangleWasPressed(), gamepad2.optionsWasPressed(),
-                    gamepad2.dpad_right, redAlliance);
+            aimAtGoal();
             ballPath();
             show();
         }
@@ -214,6 +217,23 @@ public class BioBuzzTeleOp extends LinearOpMode {
                 + (lane != null ? "" : "laneColor ") + (pods.hasImu() ? "" : "imu ");
     }
 
+    // ---------------------------------------------------------------- turret and auto-aim (controller 2)
+    private void aimAtGoal() {
+        boolean front = gamepad2.triangleWasPressed(), home = gamepad2.optionsWasPressed();
+        if (gamepad2.dpadRightWasPressed()) autoAim = turret.fitted();
+        if (gamepad2.dpadLeftWasPressed() || front || home || Math.abs(gamepad2.right_stick_x) > 0.1) autoAim = false;
+
+        if (pods.hasImu()) {                      // without a heading the goal's place can't be remembered
+            aim.remember(pods, turret.readDegrees());
+            turret.look(aim, redAlliance);
+            aim.update(pods, nectarMode);
+        }
+        turret.update(gamepad2.right_stick_x, front, home, autoAim, redAlliance, aim);
+    }
+
+    /** Auto-aim also sets the flywheel speed and decides when to feed. Not on the old pulleys: the table is for the new ones. */
+    private boolean autoShot() { return autoAim && FAST_FLYWHEEL && pods.hasImu(); }
+
     // ---------------------------------------------------------------- drive (controller 1)
     private void drive() {
         double y  = -gamepad1.left_stick_y;   // forward
@@ -221,7 +241,7 @@ public class BioBuzzTeleOp extends LinearOpMode {
         double rx =  gamepad1.right_stick_x;  // turn right
 
         if (gamepad1.shareWasPressed() && pods.hasImu()) fieldCentric = !fieldCentric;
-        if (gamepad1.optionsWasPressed()) pods.reset();
+        if (gamepad1.optionsWasPressed()) { pods.reset(); aim.clear(); }
         if (fieldCentric) {
             double h = pods.heading;          // left is +
             double fx = x * Math.cos(h) + y * Math.sin(h);
@@ -267,7 +287,7 @@ public class BioBuzzTeleOp extends LinearOpMode {
 
     // ---------------------------------------------------------------- intake, lifts, flywheel (controller 2)
     private double targetRpm() {
-        double base = FAST_FLYWHEEL ? (nectarMode ? NECTAR_RPM : POLLEN_RPM) : (nectarMode ? OLD_NECTAR_RPM : OLD_POLLEN_RPM);
+        double base = autoShot() && aim.possible ? aim.rpm : FAST_FLYWHEEL ? (nectarMode ? NECTAR_RPM : POLLEN_RPM) : (nectarMode ? OLD_NECTAR_RPM : OLD_POLLEN_RPM);
         return Math.max(0, Math.min(base + rpmTrim, MAX_RPM));
     }
 
@@ -303,6 +323,7 @@ public class BioBuzzTeleOp extends LinearOpMode {
         rpm = flywheel.getVelocity() / ticksPerRev() * 60.0;
         if (Math.abs(target - rpm) > RPM_READY_BAND) readyTimer.reset();
         boolean steady = readyTimer.seconds() >= READY_SEC;
+        boolean lined = !autoShot() || (aim.clearToShoot() && turret.onTarget());
         boolean atSpeed = false;
         if (spin) {
             if (rpm >= target) boosting = false;
@@ -320,6 +341,7 @@ public class BioBuzzTeleOp extends LinearOpMode {
             plateauRpm = 0;
             plateauTimer.reset();
         }
+        if (autoShot()) atSpeed = steady && lined;         // no "as fast as it goes" shots here: they would fall short
         if (atSpeed && !wasAtSpeed) gamepad2.rumble(200);
         wasAtSpeed = atSpeed;
 
@@ -349,6 +371,11 @@ public class BioBuzzTeleOp extends LinearOpMode {
     private void show() {
         telemetry.addData("Drive", "%s  heading %.0f", fieldCentric ? "FIELD-centric" : "robot-centric", Math.toDegrees(pods.heading));
         if (turret.fitted()) telemetry.addData("Turret", "%.0f deg  %s", turret.degrees(), turret.status());
+        if (autoAim) {
+            telemetry.addData("AUTO-AIM", !pods.hasImu() ? "turret only: no imu" : !FAST_FLYWHEEL ? "turret only: old pulleys"
+                    : !aim.clearToShoot() ? aim.why : !turret.onTarget() ? "turning" : wasAtSpeed ? "SHOOT" : "flywheel");
+            if (aim.possible) telemetry.addData("Goal", "%.2f m away. Goal at %s", aim.distance / 1000, aim.goalAt());
+        } else if (turret.fitted()) telemetry.addData("AUTO-AIM", "off (D-pad right = on)");
         telemetry.addData("Ball type", nectarMode ? "NECTAR (Square = POLLEN)" : "POLLEN (Circle = NECTAR)");
         if (handoff != null) {
             telemetry.addData("Ball waiting", useBallSensor
