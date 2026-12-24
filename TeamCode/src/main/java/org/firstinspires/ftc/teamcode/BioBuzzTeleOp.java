@@ -17,7 +17,8 @@ import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
  *
  * Ball path: intake band drum -> lane feeder -> fixed lift -> turret lift -> flywheel (two 90 mm grip wheels, fixed hood).
  *
- * Runs on the present robot AND on the new one (CAD AV2.1). The turret motor, its home switch, the lane feeder and the
+ * Runs on the present robot AND on the new one (CAD AV2.2). ON THE PRESENT ROBOT SET FAST_FLYWHEEL = false (TUNE section):
+ * its flywheel pulleys are equal, so with "true" it shoots far too slowly. The turret motor, its home switch, the lane feeder and the
  * two color sensors are used when the Robot Configuration has them, and skipped when it doesn't. The screen lists what's missing.
  *
  * CONTROLLER 1 (driver)
@@ -34,7 +35,7 @@ import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
  *   R2 + Cross ........ feed NOW, without waiting for the speed
  *   Square / Circle ... flywheel speed for POLLEN / NECTAR (the hand-off sensor picks it when it sees a ball)
  *   Share ............. ball sensor on/off (turn it off if it misreads: then stage with Cross)
- *   D-pad up / down ... flywheel speed +/- 50 rpm for both balls
+ *   D-pad up / down ... flywheel speed +/- 100 rpm for both balls
  *   Right stick X ..... turn the turret (stops at +/-165 degrees)
  *   Triangle .......... turret back to the front
  *   D-pad right (hold)  aim the turret at our alliance's AprilTags with the Limelight
@@ -77,11 +78,23 @@ public class BioBuzzTeleOp extends LinearOpMode {
     public static double NECTAR_MM = 10;         // hand-off: closer than this = NECTAR (big ball), else POLLEN
     public static double LANE_BALL_MM = 35;      // lane: closer than this = a ball is in the lane (NECTAR 13.9, POLLEN 22.8)
 
-    // Flywheel (rpm at the grip wheels; HD Hex + 3:1 UltraPlanetary, belted 1:1, about 2070 rpm free)
-    public static double POLLEN_RPM = 1750;
-    public static double NECTAR_RPM = 1850;
+    // Flywheel (rpm at the grip wheels). CAD AV2.2: HD Hex + 3:1 UltraPlanetary, then a 45T pulley driving a 15T one.
+    // true = 45T/15T pulleys (new robot). false = equal pulleys (the robot before AV2.2).
+    // MUST match the robot: "false" with the new pulleys would spin the wheels 3 times too fast.
+    public static boolean FAST_FLYWHEEL = true;
+    // From the CAD's simulation, NOT tested. Distance = turret's middle to the middle of the CELL's opening:
+    //   POLLEN  1.0 m 2560   1.5 m 2580   2.0 m 2780   2.5 m 3100   3.0 m 3350
+    //   NECTAR  1.0 to 1.5 m 3750   1.75 m 3850   (farther: don't count on it)
+    public static double POLLEN_RPM = 2700;
+    public static double NECTAR_RPM = 3800;
+    public static double OLD_POLLEN_RPM = 1750;  // used when FAST_FLYWHEEL is false
+    public static double OLD_NECTAR_RPM = 1850;
+    public static double RPM_STEP = 100;         // one press of D-pad up / down
+    public static double MAX_RPM = 4000;         // never ask for more (it can overshoot about 6%): REV gives no top speed for the grip wheels
+    public static double MOTOR_TOP_RPM = 5000;   // for the speed control: between the 4200 measured 2026-11-13 (TEAM_LOG) and the 6000 on the box
     public static double RPM_READY_BAND = 60;    // at speed when within this many rpm
-    public static double RPM_BOOST_BELOW = 150;  // full power until this close, then the hub's PIDF
+    public static double READY_SEC = 0.15;       // ... and has stayed there this long
+    public static double RPM_BOOST_BELOW = 300;  // full power again after dropping this far below the target
     public static double TOPPED_OUT_SEC = 1.0;   // no faster for this long at full power = this is all it has: allow the shot
     public static double TOPPED_OUT_MIN = 0.7;   // ... but only above this part of the target
     public static boolean FLYWHEEL_REVERSED = false;
@@ -89,8 +102,7 @@ public class BioBuzzTeleOp extends LinearOpMode {
     // ================= FIXED NUMBERS (from the parts) =================
     private static final double HD_HEX_TICKS_PER_REV = 28;           // encoder on the motor, before the gearbox
     private static final double ULTRA_3 = 84.0 / 29.0;                // "3:1" cartridge, really 2.89:1
-    static final double FLYWHEEL_TICKS_PER_REV = HD_HEX_TICKS_PER_REV * ULTRA_3;
-    private static final double FLYWHEEL_FREE_TICKS_PER_SEC = 6000.0 / 60.0 * HD_HEX_TICKS_PER_REV;
+    private static final double FLYWHEEL_PULLEYS = 45.0 / 15.0;       // motor pulley / flywheel pulley
 
     // ================= HARDWARE =================
     private DcMotorEx frontLeft, backLeft, frontRight, backRight;
@@ -107,8 +119,10 @@ public class BioBuzzTeleOp extends LinearOpMode {
     private double rpmTrim = 0;
     private double rpm = 0;                         // flywheel, read once per loop
     private boolean wasAtSpeed = false;
+    private boolean boosting = true;                // flywheel at full power, on its way up
     private double plateauRpm = 0;                  // for spotting that the flywheel can't go faster
     private final ElapsedTime plateauTimer = new ElapsedTime();
+    private final ElapsedTime readyTimer = new ElapsedTime();   // time spent inside the ready band
     private boolean nectarMode = false;             // flywheel speed: false = POLLEN, true = NECTAR
     private boolean useBallSensor = true;
     private double handoffMm = 999, laneMm = 999;
@@ -127,6 +141,7 @@ public class BioBuzzTeleOp extends LinearOpMode {
             telemetry.addLine("BioBuzz TeleOp ready. Press PLAY.");
             telemetry.addData("Alliance", (redAlliance ? "RED" : "BLUE") + "  (controller 2 D-pad left = BLUE, right = RED)");
             if (turret.fitted()) telemetry.addData("Turret", "%.0f deg. If it points straight forward and this isn't 0, press Triangle", turret.degrees());
+            telemetry.addData("Flywheel pulleys", FAST_FLYWHEEL ? "45T / 15T (FAST_FLYWHEEL = true)" : "EQUAL (FAST_FLYWHEEL = false). WRONG for the new robot!");
             if (!missing.isEmpty()) telemetry.addData("Not in the configuration", missing);
             telemetry.update();
         }
@@ -168,7 +183,7 @@ public class BioBuzzTeleOp extends LinearOpMode {
         flywheel.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT);  // coast down, don't brake the wheels
         flywheel.setMode(DcMotor.RunMode.STOP_AND_RESET_ENCODER);
         flywheel.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
-        double f = 32767.0 / FLYWHEEL_FREE_TICKS_PER_SEC;
+        double f = 32767.0 / (MOTOR_TOP_RPM / 60.0 * HD_HEX_TICKS_PER_REV);
         flywheel.setVelocityPIDFCoefficients(0.5 * f, 0.05 * f, 0, f);
 
         turretLift = hardwareMap.get(DcMotorEx.class, "turretLift");
@@ -252,12 +267,18 @@ public class BioBuzzTeleOp extends LinearOpMode {
 
     // ---------------------------------------------------------------- intake, lifts, flywheel (controller 2)
     private double targetRpm() {
-        return (nectarMode ? NECTAR_RPM : POLLEN_RPM) + rpmTrim;
+        double base = FAST_FLYWHEEL ? (nectarMode ? NECTAR_RPM : POLLEN_RPM) : (nectarMode ? OLD_NECTAR_RPM : OLD_POLLEN_RPM);
+        return Math.max(0, Math.min(base + rpmTrim, MAX_RPM));
+    }
+
+    /** Motor encoder ticks for one turn of the flywheel. */
+    static double ticksPerRev() {
+        return HD_HEX_TICKS_PER_REV * ULTRA_3 / (FAST_FLYWHEEL ? FLYWHEEL_PULLEYS : 1.0);
     }
 
     /** True when the flywheel has run at full power for a while without getting any faster. */
     private boolean toppedOut(double target) {
-        if (rpm > plateauRpm + 15 || rpm < plateauRpm - 100) {   // still speeding up, or a ball just slowed it
+        if (rpm > plateauRpm + 40 || rpm < plateauRpm - 100) {   // still speeding up, or a ball just slowed it
             plateauRpm = rpm;
             plateauTimer.reset();
         }
@@ -265,8 +286,8 @@ public class BioBuzzTeleOp extends LinearOpMode {
     }
 
     private void ballPath() {
-        if (gamepad2.dpadUpWasPressed()) rpmTrim += 50;
-        if (gamepad2.dpadDownWasPressed()) rpmTrim -= 50;
+        if (gamepad2.dpadUpWasPressed()) rpmTrim += RPM_STEP;
+        if (gamepad2.dpadDownWasPressed()) rpmTrim -= RPM_STEP;
         if (gamepad2.squareWasPressed()) nectarMode = false;
         if (gamepad2.circleWasPressed()) nectarMode = true;
         boolean stage = gamepad2.cross;
@@ -276,20 +297,26 @@ public class BioBuzzTeleOp extends LinearOpMode {
         boolean intake = gamepad2.left_trigger > 0.5;
         boolean unjam = gamepad2.left_bumper;
 
-        // Flywheel: full power until close, then the hub's velocity PIDF holds the speed.
+        // Flywheel: full power up to the target, then the hub's velocity PIDF holds it. Back to full power only after a
+        // big drop, so the PIDF gets time to settle on the target instead of hanging just below it.
         double target = targetRpm();
-        rpm = flywheel.getVelocity() / FLYWHEEL_TICKS_PER_REV * 60.0;
+        rpm = flywheel.getVelocity() / ticksPerRev() * 60.0;
+        if (Math.abs(target - rpm) > RPM_READY_BAND) readyTimer.reset();
+        boolean steady = readyTimer.seconds() >= READY_SEC;
         boolean atSpeed = false;
         if (spin) {
-            if (rpm < target - RPM_BOOST_BELOW) {
+            if (rpm >= target) boosting = false;
+            else if (rpm < target - RPM_BOOST_BELOW) boosting = true;
+            if (boosting) {
                 flywheel.setPower(1.0);
-                atSpeed = toppedOut(target);     // a tired battery must not block every shot
+                atSpeed = steady || toppedOut(target);     // a tired battery must not block every shot
             } else {
-                flywheel.setVelocity(target / 60.0 * FLYWHEEL_TICKS_PER_REV);
-                atSpeed = Math.abs(target - rpm) < RPM_READY_BAND || (rpm < target && toppedOut(target));
+                flywheel.setVelocity(target / 60.0 * ticksPerRev());
+                atSpeed = steady || (rpm < target && toppedOut(target));
             }
         } else {
             flywheel.setPower(0);
+            boosting = true;
             plateauRpm = 0;
             plateauTimer.reset();
         }

@@ -26,7 +26,7 @@ public class NewRobotCheck extends LinearOpMode {
             {"turret", "0.2", "turn LEFT, seen from above", "Turret.REVERSED"},
             {"turretLift", "0.5", "carry a ball UP", "BioBuzzTeleOp.TURRET_LIFT_REVERSED"},
             {"fixedLift", "0.5", "carry a ball UP", "BioBuzzTeleOp.FIXED_LIFT_REVERSED"},
-            {"flywheel", "0.4", "throw a ball UP and OUT", "BioBuzzTeleOp.FLYWHEEL_REVERSED"},
+            {"flywheel", "0.25", "throw a ball UP and OUT", "BioBuzzTeleOp.FLYWHEEL_REVERSED"},
             {"intakeLeft", "0.6", "pull a ball IN", "BioBuzzTeleOp.INTAKE_LEFT_REVERSED"},
             {"intakeRight", "0.6", "pull a ball IN", "BioBuzzTeleOp.INTAKE_RIGHT_REVERSED"},
             {"laneFeeder", "0.6", "push a ball BACK into the fixed lift", "BioBuzzTeleOp.FEEDER_REVERSED"},
